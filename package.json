@@ -3,15 +3,18 @@
   "version": "0.1.0",
   "type": "module",
   "keywords": [
-    "bb-plugin"
+    "bb-plugin",
+    "thread-titles",
+    "projects",
+    "title-prefix"
   ],
   "engines": {
     "bb": ">=0.52",
     "bbPluginSdk": ">=0.6.255"
   },
   "bb": {
-    "name": "Префикс проекта в чатах",
-    "description": "Добавляет название проекта в заголовки чатов BB.",
+    "name": "Project Title Prefix",
+    "description": "See which project each chat belongs to by adding its project name to the chat title.",
     "branding": {
       "icon": "Tag"
     },
@@ -22,5 +25,8 @@
     "@get-bb/plugin-sdk": "0.6.255",
     "@types/node": "^22.0.0",
     "typescript": "^5.7.0"
+  },
+  "bbMarketplace": {
+    "category": "thread-management"
   }
 }
