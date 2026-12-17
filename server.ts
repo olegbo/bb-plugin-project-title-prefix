@@ -1,5 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
+import { createProjectBranding } from "./project-branding.js";
+import { iconContract, projectIdSchema } from "./rpc.js";
 
 type Thread = Awaited<ReturnType<BbPluginApi["sdk"]["threads"]["get"]>>;
 type TitleSnapshot = Pick<Thread, "id" | "projectId" | "title" | "status" | "createdAt">;
@@ -8,7 +10,11 @@ const pageSize = 200;
 const sweepInterval = 60_000;
 const untitledGrace = 120_000;
 
-function titleWithPrefix(thread: TitleSnapshot, prefix: string): string | undefined {
+function titleWithPrefix(
+  thread: TitleSnapshot,
+  prefix: string,
+  previousPrefixes: string[],
+): string | undefined {
   const { title } = thread;
   if (!title?.trim()) {
     // Give BB time to generate a title from the first message.
@@ -16,22 +22,53 @@ function titleWithPrefix(thread: TitleSnapshot, prefix: string): string | undefi
     return prefix;
   }
   if (title === prefix || title.startsWith(prefix + " ")) return;
-  return prefix + " " + title;
+  const previous = previousPrefixes.find(candidate =>
+    title === candidate || title.startsWith(candidate + " "),
+  );
+  if (!previous) return prefix + " " + title;
+  return prefix + title.slice(previous.length);
 }
 
 export default function projectTitlePrefix(bb: BbPluginApi) {
   const { projects, threads } = bb.sdk;
   const updating = new Set<string>();
+  const branding = createProjectBranding(bb);
+
+  bb.rpc.register(iconContract, {
+    async icons({ keys }) {
+      return Object.fromEntries(await Promise.all(keys.map(async id =>
+        [id, (await branding.load(id)).icon?.revision ?? null] as const,
+      )));
+    },
+  });
+
+  bb.http.route("GET", "/project-icon", async context => {
+    const id = projectIdSchema.safeParse(context.req.query("project"));
+    if (!id.success) return new Response(null, { status: 400 });
+    const { icon } = await branding.load(id.data);
+    if (!icon) return new Response(null, { status: 404 });
+    return new Response(icon.svg, {
+      headers: {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, max-age=60",
+      },
+    });
+  });
 
   async function applyPrefix(thread: TitleSnapshot, projectName: string) {
-    const prefix = `[${projectName}]`;
-    if (updating.has(thread.id) || !titleWithPrefix(thread, prefix)) return;
+    if (updating.has(thread.id)) return;
+    const { shortName, previousNames } = await branding.load(thread.projectId);
+    const prefix = `[${shortName || projectName}]`;
+    const previousPrefixes = [projectName, ...previousNames].map(name => `[${name}]`);
+    if (updating.has(thread.id) || !titleWithPrefix(thread, prefix, previousPrefixes)) return;
 
     updating.add(thread.id);
     try {
       const latest = await threads.get({ threadId: thread.id });
       if (latest.projectId !== thread.projectId) return;
-      const title = titleWithPrefix(latest, prefix);
+      const title = titleWithPrefix(latest, prefix, previousPrefixes);
       if (title) await threads.update({ threadId: thread.id, title });
     } catch (error) {
       bb.log.warn(`Could not add project prefix to ${thread.id}: ${String(error)}`);
@@ -65,6 +102,10 @@ export default function projectTitlePrefix(bb: BbPluginApi) {
           }
         }
 
+        const activeProjects = [...new Set(snapshot.map(thread => thread.projectId))];
+        for (let index = 0; !signal.aborted && index < activeProjects.length; index += 8) {
+          await Promise.all(activeProjects.slice(index, index + 8).map(id => branding.load(id)));
+        }
         for (const thread of snapshot) {
           if (signal.aborted) return;
           const name = names.get(thread.projectId);

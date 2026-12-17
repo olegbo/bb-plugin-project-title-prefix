@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-project-title-prefix",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "keywords": [
     "bb-plugin",
@@ -14,19 +14,24 @@
   },
   "bb": {
     "name": "Project Title Prefix",
-    "description": "See which project each chat belongs to by adding its project name to the chat title.",
+    "description": "See which project each chat belongs to with an automatic title prefix and a project icon.",
     "branding": {
       "icon": "Tag"
     },
     "server": "./server.ts",
-    "skills": []
+    "skills": [],
+    "app": "./app.tsx"
   },
   "devDependencies": {
     "@get-bb/plugin-sdk": "0.6.255",
     "@types/node": "^22.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "@types/react": "^19.0.0"
   },
   "bbMarketplace": {
     "category": "thread-management"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
   }
 }
